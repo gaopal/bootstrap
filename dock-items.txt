@@ -1,9 +1,0 @@
-/Applications/Ghostty.app
-/Applications/Firefox.app
-/System/Applications/Messages.app
-/System/Applications/Mail.app
-/System/Applications/Calendar.app
-/System/Applications/Reminders.app
-/System/Applications/Notes.app
-/System/Applications/Podcasts.app
-/Applications/Blender.app

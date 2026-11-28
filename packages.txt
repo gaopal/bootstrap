@@ -1,0 +1,23 @@
+# Development tools from the distribution package repositories.
+ca-certificates
+openssh
+base-devel
+pkgconf
+python
+python-pip
+curl
+git
+git-lfs
+github-cli
+zsh
+cmake
+ripgrep
+fd
+bat
+fzf
+jq
+neovim
+tmux
+shellcheck
+wget
+unzip
