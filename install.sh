@@ -4,11 +4,12 @@
 # the repo into a proper location
 
 # Settings
-GITHUB_USERNAME="vanderoost"
+GITHUB_USERNAME="gaopal"
+HOME_REPO_OWNER="gaopengfei"
 BOOTSTRAP_REPO_NAME="bootstrap"
 
-GIT_NAME="Richard van der Oost"
-GIT_EMAIL="richard@vanderoost.com"
+GIT_NAME="gaopal"
+GIT_EMAIL="297095+gaopal@users.noreply.github.com"
 
 USE_SSH=1
 SSH_DIR="$HOME/.ssh"
@@ -244,8 +245,6 @@ else
 fi
 
 green_echo "INSTALLING ALL HOMEBREW PACKAGES"
-brew trust --formula asmvik/formulae/skhd
-brew trust --formula stripe/stripe-cli/stripe
 
 # mas can no longer sign in by itself, the App Store app has to do it
 if brew bundle check --verbose --file "$BOOTSTRAP_DIR/Brewfile" 2> /dev/null \
@@ -265,8 +264,10 @@ if ! brew bundle --no-upgrade --file "$BOOTSTRAP_DIR/Brewfile"; then
 fi
 brew cleanup
 
-# Pin Neovim so it doesn't randomly break
-brew pin neovim
+# Pin Neovim if it was installed successfully
+if brew list --formula neovim &> /dev/null; then
+    brew pin neovim
+fi
 
 green_echo "SETTING UP XCODE"
 XCODE_DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"
@@ -293,11 +294,15 @@ cd "$BOOTSTRAP_DIR"
 ./spaces-setup.sh
 cd "$HOME"
 
-green_echo "LINKING THE FIREFOX USERCHROME.CSS"
-"$BOOTSTRAP_DIR/firefox-setup.sh"
+if [ -d /Applications/Firefox.app ] || [ -d "$HOME/Applications/Firefox.app" ]; then
+    green_echo "LINKING THE FIREFOX USERCHROME.CSS"
+    "$BOOTSTRAP_DIR/firefox-setup.sh"
+fi
 
-green_echo "KEEPING FIGMAAGENT OUT OF THE LOGIN ITEMS"
-"$BOOTSTRAP_DIR/figma-setup.sh"
+if [ -d /Applications/Figma.app ] || [ -d "$HOME/Applications/Figma.app" ]; then
+    green_echo "KEEPING FIGMAAGENT OUT OF THE LOGIN ITEMS"
+    "$BOOTSTRAP_DIR/figma-setup.sh"
+fi
 
 green_echo "INSTALLING GITHUB REPOSITORIES"
 while read -r repo; do
@@ -310,8 +315,12 @@ while read -r repo; do
     else
         echo "Cloning the entire $repo repository"
         cd "$GIT_DIR"
-        git clone "git@github.com:$GITHUB_USERNAME/$repo"
-        cd $HOME
+        owner="$GITHUB_USERNAME"
+        if [ "$repo" = "home" ]; then
+            owner="$HOME_REPO_OWNER"
+        fi
+        git clone "git@github.com:$owner/$repo"
+        cd "$HOME"
     fi
 done < "$BOOTSTRAP_DIR/github-repos.txt"
 
@@ -329,8 +338,7 @@ dropbox_ready() {
 
 if dropbox_ready; then
     echo "All good"
-else
-    open -a Dropbox
+elif open -a Dropbox 2> /dev/null; then
     echo "Waiting for the Dropbox sign-in (press enter to skip)"
     until dropbox_ready; do
         if read -r -t 5 _ < /dev/tty; then
@@ -338,12 +346,16 @@ else
             break
         fi
     done
+else
+    echo "Could not open Dropbox, skipping Dropbox setup"
 fi
 
-green_echo "SETTING UP THE MAIL ACCOUNTS"
 MAIL_FAILED=""
-if ! "$BOOTSTRAP_DIR/mail-setup.sh"; then
-    MAIL_FAILED="yes"
+if command -v bw &> /dev/null && command -v jq &> /dev/null; then
+    green_echo "SETTING UP THE MAIL ACCOUNTS"
+    if ! "$BOOTSTRAP_DIR/mail-setup.sh"; then
+        MAIL_FAILED="yes"
+    fi
 fi
 
 green_echo "DOWNLOADING AND INSTALLING DOTFILE CONFIGS"
@@ -351,29 +363,31 @@ cd "$GIT_DIR/home"
 ./install.sh
 cd "$HOME"
 
-green_echo "STARTING SKHD"
-SKHD_PLIST="$HOME/Library/LaunchAgents/com.koekeishiya.skhd.plist"
+if command -v skhd &> /dev/null; then
+    green_echo "STARTING SKHD"
+    SKHD_PLIST="$HOME/Library/LaunchAgents/com.koekeishiya.skhd.plist"
 
-# --restart-service only works on a loaded service, --start-service loads it
-skhd_start() {
-    if launchctl print "gui/$(id -u)/com.koekeishiya.skhd" &> /dev/null; then
-        skhd --restart-service
-    else
-        skhd --start-service
-    fi
-}
+    # --restart-service only works on a loaded service, --start-service loads it
+    skhd_start() {
+        if launchctl print "gui/$(id -u)/com.koekeishiya.skhd" &> /dev/null; then
+            skhd --restart-service
+        else
+            skhd --start-service
+        fi
+    }
 
-[ -f "$SKHD_PLIST" ] || skhd --install-service
-skhd_start
-
-# skhd needs Accessibility access, which only the user can grant
-sleep 2
-if ! pgrep -x skhd &> /dev/null; then
-    echo "Allow skhd under Accessibility (use + and Cmd+Shift+G to add"
-    echo "$(readlink -f "$(command -v skhd)") if it's not listed)"
-    open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
-    read -r -p "Press enter once skhd is allowed... " _ < /dev/tty
+    [ -f "$SKHD_PLIST" ] || skhd --install-service
     skhd_start
+
+    # skhd needs Accessibility access, which only the user can grant
+    sleep 2
+    if ! pgrep -x skhd &> /dev/null; then
+        echo "Allow skhd under Accessibility (use + and Cmd+Shift+G to add"
+        echo "$(readlink -f "$(command -v skhd)") if it's not listed)"
+        open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+        read -r -p "Press enter once skhd is allowed... " _ < /dev/tty
+        skhd_start
+    fi
 fi
 
 # The Wacom driver needs permissions only the user can grant, so ask once
@@ -398,4 +412,4 @@ if [ -n "$MAIL_FAILED" ]; then
 fi
 
 echo "Open a new terminal window to load the new PATH and dotfiles"
-echo "Restart the Mac to load the audio driver and the key remapping"
+echo "Restart the Mac to apply the key remapping and any newly installed drivers"
