@@ -1,29 +1,43 @@
 # Bootstrap
 
-Automatically set up a new Mac from scratch.
+Set up an installed macOS, Ubuntu, or Arch Linux system from the `main` branch.
+The installer selects the platform automatically.
 
-## TL;DR Run the installer
+## Run the installer
 
+Clone this repository, then run the installer as your regular user with sudo access.
+
+```sh
+git clone --branch main --single-branch https://github.com/gaopal/bootstrap.git
+cd bootstrap
+bash install.sh
 ```
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/vanderoost/bootstrap/main/install.sh)"
-```
 
-The installer opens a browser twice for a GitHub device-code prompt: once to log in
-and upload this machine's SSH key, and once to hand the key-management scopes back
-afterwards so the everyday token keeps only the default permissions.
+On Linux, preview package installation and the login shell change with
+`bash install.sh --dry-run`.
 
-The script is idempotent so you can re-run it as often as you want once it's installed.
+## macOS
 
-The installer asks for your password once at the start, then installs a temporary
-`/etc/sudoers.d/bootstrap-nopasswd` rule so the rest of the run you never have to enter
-your password again.
+The macOS installer uses the [Brewfile](Brewfile) and application configuration in
+the current checkout. It targets Apple silicon Macs with Homebrew in
+`/opt/homebrew`. Review [install-macos.sh](install-macos.sh), [dock-items.txt](dock-items.txt),
+and [spaces-items.txt](spaces-items.txt) before starting. The installer reapplies
+system and application preferences and temporarily grants passwordless sudo
+during setup. GitHub SSH key registration may open a browser for authentication.
 
-## Customization
+## Linux
 
-I recommend customizing the following files to your own needs:
+- **Ubuntu 26.04 LTS (Resolute Raccoon)** uses APT and [packages/ubuntu.txt](packages/ubuntu.txt).
+  Enable the standard Ubuntu repositories, including Universe. The `fd-find`
+  and `bat` packages provide `fdfind` and `batcat`, respectively
+- **Arch Linux** uses [packages/archlinux.txt](packages/archlinux.txt) and runs
+  `pacman -Syu --needed` to upgrade the system and install the selected packages
+  in one transaction. Review the Arch Linux news before upgrading
 
-- Brewfile
-- `install.sh`'s settings at the top of the file
-- `spaces-items.txt`, which app goes on which Desktop (Desktop number, bundle ID)
-- `firefox/user.js` and `firefox/userChrome.css`, linked into every Firefox profile
-  by `firefox-setup.sh` (restart Firefox to see changes)
+After package installation, the installer sets the current user's default login
+shell to zsh. It skips that step if the user already uses zsh. Log out and back
+in to use the new shell. Verify it with `getent passwd "$(id -un)"`.
+
+Add `--clone-repos` on Linux to clone the repositories in
+[github-repos.txt](github-repos.txt) over SSH into `~/git`. Set up GitHub SSH
+access first. Existing destination paths are preserved.
