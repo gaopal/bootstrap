@@ -66,7 +66,7 @@ $packages = [ordered]@{
 }
 
 if (-not $PSCmdlet.ShouldProcess('Windows user environment',
-        "Install Scoop at $ScoopDirectory if needed, add missing development tools and MSVC Build Tools, and apply $dotfilesUrl (main)")) {
+        "Install Scoop at $ScoopDirectory if needed, add missing development tools and MSVC Build Tools, and apply settings and fonts from $dotfilesUrl (main)")) {
     return
 }
 

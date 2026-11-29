@@ -186,6 +186,7 @@ if [[ "$login_shell" != */zsh ]]; then
 fi
 if (( clone_repos )); then
     add_missing_command_package ssh "$ssh_package"
+    add_missing_command_package fc-cache fontconfig
 fi
 
 if [[ "$distribution" == ubuntu ]]; then
@@ -212,7 +213,7 @@ if (( ! dry_run )); then
         required+=(runuser env)
     fi
     if (( clone_repos )); then
-        required+=(ssh)
+        required+=(ssh fc-cache)
     fi
     require_commands "${required[@]}"
     read_login_shell
@@ -288,9 +289,37 @@ if (( clone_repos )); then
         [[ "$repo" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || abort "Invalid repository name: $repo"
         destination="$git_dir/$repo"
         if [[ -e "$destination" || -L "$destination" ]]; then
-            printf 'Keeping existing path %s.\n' "$destination"
-            continue
+            if [[ "$repo" != dotfiles ]]; then
+                printf 'Keeping existing path %s.\n' "$destination"
+                continue
+            fi
+            if (( ! dry_run )); then
+                [[ -e "$destination/.git" ]] || abort "Expected a Git checkout at $destination."
+                origin=$(git -C "$destination" remote get-url origin)
+                case "$origin" in
+                    git@github.com:gaopal/dotfiles|git@github.com:gaopal/dotfiles.git|\
+                    https://github.com/gaopal/dotfiles|https://github.com/gaopal/dotfiles.git|\
+                    ssh://git@github.com/gaopal/dotfiles|ssh://git@github.com/gaopal/dotfiles.git) ;;
+                    *) abort "The checkout at $destination has a different origin." ;;
+                esac
+                branch=$(git -C "$destination" branch --show-current)
+                changes=$(git -C "$destination" status --porcelain)
+                [[ "$branch" == main && -z "$changes" ]] || abort "Use a clean main checkout at $destination."
+            fi
+            run git -C "$destination" fetch origin main
+            run git -C "$destination" merge --ff-only FETCH_HEAD
+            if (( ! dry_run )); then
+                local_commit=$(git -C "$destination" rev-parse HEAD)
+                remote_commit=$(git -C "$destination" rev-parse FETCH_HEAD)
+                [[ "$local_commit" == "$remote_commit" ]] || abort "Use a clean checkout of origin/main at $destination."
+            fi
+        elif [[ "$repo" == dotfiles ]]; then
+            run git clone --branch main --single-branch "git@github.com:gaopal/$repo.git" "$destination"
+        else
+            run git clone "git@github.com:gaopal/$repo.git" "$destination"
         fi
-        run git clone "git@github.com:gaopal/$repo.git" "$destination"
+        if [[ "$repo" == dotfiles ]]; then
+            run bash "$destination/install.sh" --fonts-only
+        fi
     done < "$platform_dir/github-repos.txt"
 fi

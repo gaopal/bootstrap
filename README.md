@@ -121,7 +121,7 @@ entries with `scoop install <bucket/package>`. Enable the Extras bucket with
 
 ### Updating the dotfiles checkout
 
-macOS and Windows use the `git/dotfiles` directory under the user's home.
+macOS, Windows, and Linux with `--clone-repos` use the `git/dotfiles` directory under the user's home.
 An existing checkout must be clean and on `main` and can only be fast-forwarded
 to the remote revision. Back up and move any old checkout outside that path
 before retrying. The dotfiles installer backs up replaced user configuration in
@@ -154,7 +154,15 @@ Verify it with `getent passwd "$(id -un)"` as that user.
 
 Run as a regular user with `--clone-repos` on Linux to clone the repositories in
 [github-repos.txt](platforms/linux/github-repos.txt) over SSH into `~/git`. Set up GitHub SSH
-access first. Existing destination paths are preserved.
+access first. This option installs Fontconfig if needed, updates an existing
+clean dotfiles checkout, and runs its `--fonts-only` installer. Linux bootstrap
+without this option requires no private repository access.
+
+The macOS and Windows installers also install the shared user fonts when they
+apply dotfiles. In WSL, Linux installs fonts for Linux applications. Windows
+Terminal uses fonts installed by the native Windows installer. See the
+[dotfiles font instructions](https://github.com/gaopal/dotfiles#fonts) for
+previews, optional locally supplied fonts, and removal.
 
 ## Development tools
 
