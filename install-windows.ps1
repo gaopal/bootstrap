@@ -37,8 +37,8 @@ $packages = [ordered]@{
     'main/uv'                 = 'uv'
     'main/rustup'             = 'rustup'
     'main/go'                 = 'go'
-    'main/nodejs-lts'          = 'node'
-    'main/typescript'          = 'tsc'
+    'main/nodejs-lts'         = 'node'
+    'main/typescript'         = 'tsc'
     'java/microsoft21-jdk'    = 'javac'
     'main/maven'              = 'mvn'
     'main/gradle'             = 'gradle'
@@ -55,10 +55,13 @@ $packages = [ordered]@{
     'main/ripgrep'            = 'rg'
     'main/ruff'               = 'ruff'
     'main/sd'                 = 'sd'
+    'main/scoop-search'       = 'scoop-search'
     'main/which'              = 'which.exe'
+    'extras/beyondcompare'    = 'BCompare.exe'
     'extras/obsidian'         = 'obsidian'
     'extras/idea'             = 'idea64'
     'extras/pycharm'          = 'pycharm64'
+    'extras/scoop-completion' = $null # PowerShell module without a command shim.
 }
 
 if (-not $PSCmdlet.ShouldProcess('Windows user environment',
@@ -176,7 +179,9 @@ $missing = @(
         if ($name -in @($inventory.apps.Name)) {
             continue
         }
-        $command = Get-Command $packages[$package] -ErrorAction SilentlyContinue
+        $command = if ($packages[$package]) {
+            Get-Command $packages[$package] -ErrorAction SilentlyContinue
+        }
         $available = [bool]$command
         if ($package -eq 'main/python' -and $command.Source -like '*\Microsoft\WindowsApps\python.exe') {
             $available = $false
