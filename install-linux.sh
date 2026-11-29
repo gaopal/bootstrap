@@ -51,25 +51,45 @@ case "${ID:-}" in
         ;;
     *) abort "Unsupported Linux distribution: ${ID:-unknown}." ;;
 esac
-(( EUID != 0 )) || abort "Run this installer as the regular user whose login shell should change."
-
-if (( dry_run )); then
-    require_commands dirname
-else
-    require_commands dirname sudo "$package_manager"
+username='the current user'
+if (( EUID == 0 )); then
+    username=gaopal
+    (( ! clone_repos )) || abort "Run --clone-repos as the user who should own the repositories."
 fi
+
+prerequisites=(dirname)
+if (( ! dry_run )); then
+    prerequisites+=("$package_manager")
+    if (( EUID != 0 )); then
+        prerequisites+=(sudo)
+    fi
+fi
+require_commands "${prerequisites[@]}"
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 read_login_shell() {
-    local account
-    username=$(id -un) || abort "Cannot identify the current user."
-    account=$(getent passwd "$username") || abort "Cannot look up the local account $username."
-    login_shell=${account##*:}
+    local account account_uid status
+    if (( EUID != 0 )); then
+        username=$(id -un) || abort "Cannot identify the current user."
+    fi
+    if account=$(getent passwd "$username"); then
+        IFS=: read -r _ _ account_uid _ _ _ login_shell <<< "$account"
+        [[ "$account_uid" =~ ^[1-9][0-9]*$ ]] || abort "Expected a non-root account for $username."
+        configure_shell=1
+    else
+        status=$?
+        if (( EUID == 0 && status == 2 )); then
+            configure_shell=0
+            login_shell=
+        else
+            abort "Cannot look up the local account $username."
+        fi
+    fi
 }
 
-username='the current user'
+configure_shell=1
 login_shell=
-if command -v id >/dev/null && command -v getent >/dev/null; then
+if command -v getent >/dev/null && { (( EUID == 0 )) || command -v id >/dev/null; }; then
     read_login_shell
 fi
 
@@ -79,6 +99,14 @@ run() {
         printf '\n'
     else
         "$@"
+    fi
+}
+
+run_admin() {
+    if (( EUID == 0 )); then
+        run "$@"
+    else
+        run sudo "$@"
     fi
 }
 
@@ -103,10 +131,12 @@ add_missing_command_package() {
     packages+=("$provider")
 }
 
-add_missing_command_package id coreutils
+if (( EUID != 0 )); then
+    add_missing_command_package id coreutils
+fi
 add_missing_command_package getent "$getent_package"
 add_missing_command_package zsh zsh
-if [[ "$login_shell" != */zsh ]]; then
+if (( configure_shell )) && [[ "$login_shell" != */zsh ]]; then
     add_missing_command_package chsh "$chsh_package"
     add_missing_command_package grep grep
 fi
@@ -117,14 +147,17 @@ if (( clone_repos )); then
 fi
 
 if [[ "$distribution" == ubuntu ]]; then
-    run sudo apt-get update
-    run sudo apt-get install -- "${packages[@]}"
+    run_admin "$package_manager" update
+    run_admin "$package_manager" install -- "${packages[@]}"
 else
-    run sudo pacman -Syu --needed -- "${packages[@]}"
+    run_admin "$package_manager" -Syu --needed -- "${packages[@]}"
 fi
 
 if (( ! dry_run )); then
-    required=(id getent zsh)
+    required=(getent zsh)
+    if (( EUID != 0 )); then
+        required+=(id)
+    fi
     if (( clone_repos )); then
         required+=(mkdir git ssh)
     fi
@@ -132,7 +165,9 @@ if (( ! dry_run )); then
     read_login_shell
 fi
 
-if [[ "$login_shell" == */zsh ]]; then
+if (( ! configure_shell )); then
+    printf 'Account %s does not exist. Skipping the login shell change.\n' "$username"
+elif [[ "$login_shell" == */zsh ]]; then
     printf '%s already uses zsh as the login shell.\n' "$username"
 elif (( dry_run )); then
     printf '  Set the login shell for %s to the installed, registered zsh.\n' "$username"
@@ -147,7 +182,7 @@ else
         fi
     done
     [[ -n "$zsh_path" ]] || abort "The installed zsh is missing from the registered login shells."
-    run sudo chsh -s "$zsh_path" "$username"
+    run_admin chsh -s "$zsh_path" "$username"
     read_login_shell
     [[ "$login_shell" == "$zsh_path" ]] || abort "The login shell did not change for $username."
     printf 'Log out and back in to start using zsh.\n'
