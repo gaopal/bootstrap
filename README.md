@@ -56,8 +56,8 @@ The macOS installer uses the [Brewfile](Brewfile) and application configuration 
 the downloaded snapshot or local checkout. It targets Apple silicon Macs with Homebrew in
 `/opt/homebrew`. Review [install-macos.sh](install-macos.sh), [dock-items.txt](dock-items.txt),
 and [spaces-items.txt](spaces-items.txt) before starting. The installer reapplies
-system and application preferences and temporarily grants passwordless sudo
-during setup. GitHub SSH key registration may open a browser for authentication.
+system and application preferences and renews the normal sudo session during
+setup. GitHub SSH key registration may open a browser for authentication.
 
 The installer runs `gaopal/dotfiles` from its `main` branch to apply user
 configuration. See the checkout and backup notes below.

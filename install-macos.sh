@@ -27,7 +27,6 @@ SSH_KEY_FILE="$SSH_DIR/id_ed25519"
 ALLOWED_SIGNERS_FILE="$SSH_DIR/allowed_signers"
 GH_KEY_SCOPES="admin:public_key,admin:ssh_signing_key"
 GIT_DIR="$HOME/git"
-SUDOERS_FILE="/etc/sudoers.d/bootstrap-nopasswd"
 
 set -eu
 
@@ -69,7 +68,7 @@ then
   abort "Bash is required to run this script."
 fi
 
-system_commands=(bash sudo dirname scutil hostname mktemp id visudo install rm
+system_commands=(bash sudo dirname scutil hostname id rm
     caffeinate sleep softwareupdate sed launchctl mkdir ssh-keygen ssh grep cat
     open defaults killall osascript plutil dscl chsh)
 if [ ! -x /opt/homebrew/bin/brew ]; then
@@ -92,48 +91,13 @@ sudo -v
 
 CAFFEINATE_PID=""
 SUDO_KEEPALIVE_PID=""
-SUDOERS_INSTALLED=""
 
-install_passwordless_sudo() {
-    local tmp
-    tmp="$(mktemp)"
-    printf '%s ALL=(ALL) NOPASSWD: ALL\n' "$(id -un)" > "$tmp"
-
-    if ! visudo -c -q -f "$tmp"; then
-        rm -f "$tmp"
-        abort "Refusing to install an unparseable sudoers rule"
-    fi
-
-    SUDOERS_INSTALLED="yes"
-    sudo install -m 0440 -o root -g wheel "$tmp" "$SUDOERS_FILE"
-    rm -f "$tmp"
+stop_background_jobs() {
+    [ -z "$SUDO_KEEPALIVE_PID" ] || kill "$SUDO_KEEPALIVE_PID" 2> /dev/null || :
+    [ -z "$CAFFEINATE_PID" ] || kill "$CAFFEINATE_PID" 2> /dev/null || :
 }
-
-release_privileges() {
-    if [ -n "$SUDOERS_INSTALLED" ]; then
-        SUDOERS_INSTALLED=""
-        sudo -n rm -f "$SUDOERS_FILE" 2> /dev/null \
-            || echo "WARNING: please remove $SUDOERS_FILE by hand" >&2
-    fi
-    [ -n "$SUDO_KEEPALIVE_PID" ] && kill "$SUDO_KEEPALIVE_PID" 2> /dev/null
-    [ -n "$CAFFEINATE_PID" ] && kill "$CAFFEINATE_PID" 2> /dev/null
-    return 0
-}
-trap release_privileges EXIT
+trap stop_background_jobs EXIT
 trap 'exit 1' INT TERM
-
-if [ -f "$SUDOERS_FILE" ]; then
-    echo "Replacing the rule an interrupted run left behind"
-fi
-install_passwordless_sudo
-
-sudo -k
-if ! sudo -n true 2> /dev/null; then
-    echo "WARNING: /etc/sudoers.d is not read, expect password prompts" >&2
-    sudo rm -f "$SUDOERS_FILE"
-    SUDOERS_INSTALLED=""
-    sudo -v
-fi
 
 # Stay awake the whole run
 caffeinate -dims -w "$$" &
