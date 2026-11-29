@@ -366,7 +366,7 @@ case "$current_shell" in
     */zsh) ;;
     *) sudo chsh -s /bin/zsh "$username" ;;
 esac
-/bin/bash "$BOOTSTRAP_DIR/setup-oh-my-zsh.sh"
+/bin/bash "$BOOTSTRAP_DIR/setup-oh-my-zsh.sh" --install-only
 
 if command -v skhd &> /dev/null; then
     green_echo "STARTING SKHD"

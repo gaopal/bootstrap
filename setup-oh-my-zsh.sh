@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if (( $# )) && [[ $# != 1 || $1 != --install-only ]]; then
+    printf 'Usage: bash setup-oh-my-zsh.sh [--install-only]\n' >&2
+    exit 1
+fi
+
 if (( EUID == 0 )); then
     printf 'Run Oh My Zsh setup as the user who will use it.\n' >&2
     exit 1
@@ -23,12 +28,17 @@ fi
     exit 1
 }
 
+if (( $# )); then
+    exit 0
+fi
+
 if [[ -e "$zshrc" || -L "$zshrc" ]]; then
     if [[ ! -f "$zshrc" || ! -r "$zshrc" ]]; then
         printf 'Cannot read zsh configuration at %s.\n' "$zshrc" >&2
         exit 1
     fi
-    if grep -Eq '^[[:blank:]]*(source|[.])[[:blank:]]+.*oh-my-zsh[.]sh' "$zshrc"; then
+    if grep -Eq '^[[:blank:]]*(source|[.])[[:blank:]]+.*oh-my-zsh[.]sh' "$zshrc" ||
+        grep -Eq '^[[:blank:]]*source "[$]dotfiles_zsh/oh-my-zsh[.]zsh"[[:blank:]]*$' "$zshrc"; then
         exit 0
     fi
 fi

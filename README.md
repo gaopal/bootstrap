@@ -42,13 +42,14 @@ the package list without installing anything.
 
 macOS, Ubuntu, and Arch Linux install zsh and set it as the login shell when needed. On
 macOS, an existing zsh login shell is kept, and users switching from another shell
-use `/bin/zsh`. Oh My Zsh is installed after the macOS dotfiles.
+use `/bin/zsh`. The macOS dotfiles manage Zsh startup, and bootstrap installs
+Oh My Zsh without editing that configuration.
 
 Oh My Zsh is installed in the target user's home directory by default. Linux
 installations started as root run this step as `gaopengfei` so the user owns the
 files. The Oh My Zsh setup reuses an existing installation and keeps the contents
-of the current `.zshrc`. When configuration is needed, it appends a marked block that loads Oh
-My Zsh, defaulting to the `robbyrussell` theme and the `git` plugin.
+of the current `.zshrc`. On Linux, a standalone setup appends a marked loader
+when needed, defaulting to the `robbyrussell` theme and the `git` plugin.
 
 ## macOS
 
