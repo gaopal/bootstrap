@@ -72,7 +72,7 @@ fi
 
 system_commands=(bash sudo dirname scutil hostname mktemp id visudo install rm
     caffeinate sleep softwareupdate sed launchctl mkdir ssh-keygen ssh grep cat
-    open defaults killall osascript plutil)
+    open defaults killall osascript plutil dscl chsh)
 if [ ! -x /opt/homebrew/bin/brew ]; then
     system_commands+=(curl)
 fi
@@ -191,10 +191,15 @@ for command_name in gh git; do
         missing_formulae+=("$command_name")
     fi
 done
+if ! brew list --versions zsh >/dev/null; then
+    missing_formulae+=(zsh)
+fi
 if [ -n "${missing_formulae[0]:-}" ]; then
     brew install "${missing_formulae[@]}"
 fi
 require_commands gh git
+brew_zsh="$(brew --prefix zsh)" || abort "Could not find the Homebrew zsh prefix."
+[ -x "$brew_zsh/bin/zsh" ] || abort "Homebrew zsh was not installed."
 
 mkdir -p "$SSH_DIR"
 
@@ -385,6 +390,16 @@ green_echo "DOWNLOADING AND INSTALLING DOTFILE CONFIGS"
 cd "$GIT_DIR/home"
 ./install.sh
 cd "$HOME"
+
+green_echo "SET UP ZSH AND OH MY ZSH"
+username="$(id -un)"
+current_shell="$(dscl . -read "/Users/$username" UserShell)" \
+    || abort "Cannot look up the login shell for $username."
+case "$current_shell" in
+    */zsh) ;;
+    *) sudo chsh -s /bin/zsh "$username" ;;
+esac
+/bin/bash "$BOOTSTRAP_DIR/setup-oh-my-zsh.sh"
 
 if command -v skhd &> /dev/null; then
     green_echo "STARTING SKHD"

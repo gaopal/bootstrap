@@ -40,6 +40,7 @@ case "${ID:-}" in
         package_manager=apt-get
         getent_package=libc-bin
         chsh_package=passwd
+        useradd_package=passwd
         ssh_package=openssh-client
         ;;
     arch)
@@ -47,13 +48,14 @@ case "${ID:-}" in
         package_manager=pacman
         getent_package=glibc
         chsh_package=util-linux
+        useradd_package=shadow
         ssh_package=openssh
         ;;
     *) abort "Unsupported Linux distribution: ${ID:-unknown}." ;;
 esac
 username='the current user'
 if (( EUID == 0 )); then
-    username=gaopal
+    username=gaopengfei
     (( ! clone_repos )) || abort "Run --clone-repos as the user who should own the repositories."
 fi
 
@@ -75,11 +77,11 @@ read_login_shell() {
     if account=$(getent passwd "$username"); then
         IFS=: read -r _ _ account_uid _ _ _ login_shell <<< "$account"
         [[ "$account_uid" =~ ^[1-9][0-9]*$ ]] || abort "Expected a non-root account for $username."
-        configure_shell=1
+        account_exists=yes
     else
         status=$?
         if (( EUID == 0 && status == 2 )); then
-            configure_shell=0
+            account_exists=no
             login_shell=
         else
             abort "Cannot look up the local account $username."
@@ -87,7 +89,7 @@ read_login_shell() {
     fi
 }
 
-configure_shell=1
+account_exists=
 login_shell=
 if command -v getent >/dev/null && { (( EUID == 0 )) || command -v id >/dev/null; }; then
     read_login_shell
@@ -133,16 +135,24 @@ add_missing_command_package() {
 
 if (( EUID != 0 )); then
     add_missing_command_package id coreutils
+else
+    add_missing_command_package runuser util-linux
+    add_missing_command_package env coreutils
 fi
 add_missing_command_package getent "$getent_package"
 add_missing_command_package zsh zsh
-if (( configure_shell )) && [[ "$login_shell" != */zsh ]]; then
-    add_missing_command_package chsh "$chsh_package"
-    add_missing_command_package grep grep
+add_missing_command_package git git
+add_missing_command_package grep grep
+add_missing_command_package mkdir coreutils
+if [[ "$login_shell" != */zsh ]]; then
+    if [[ "$account_exists" != no ]]; then
+        add_missing_command_package chsh "$chsh_package"
+    fi
+    if (( EUID == 0 )) && [[ "$account_exists" != yes ]]; then
+        add_missing_command_package useradd "$useradd_package"
+    fi
 fi
 if (( clone_repos )); then
-    add_missing_command_package mkdir coreutils
-    add_missing_command_package git git
     add_missing_command_package ssh "$ssh_package"
 fi
 
@@ -154,25 +164,28 @@ else
 fi
 
 if (( ! dry_run )); then
-    required=(getent zsh)
+    required=(getent zsh git grep mkdir)
     if (( EUID != 0 )); then
         required+=(id)
+    else
+        required+=(runuser env)
     fi
     if (( clone_repos )); then
-        required+=(mkdir git ssh)
+        required+=(ssh)
     fi
     require_commands "${required[@]}"
     read_login_shell
 fi
 
-if (( ! configure_shell )); then
-    printf 'Account %s does not exist. Skipping the login shell change.\n' "$username"
-elif [[ "$login_shell" == */zsh ]]; then
+if [[ "$login_shell" == */zsh ]]; then
     printf '%s already uses zsh as the login shell.\n' "$username"
 elif (( dry_run )); then
-    printf '  Set the login shell for %s to the installed, registered zsh.\n' "$username"
+    if (( EUID == 0 )) && [[ "$account_exists" != yes ]]; then
+        printf '  Create %s with a home directory if needed and set its login shell to zsh.\n' "$username"
+    else
+        printf '  Set the login shell for %s to the installed, registered zsh.\n' "$username"
+    fi
 else
-    require_commands chsh grep
     registered_shells=$(getent shells) || abort "Cannot look up registered login shells."
     zsh_path=
     for candidate in /usr/bin/zsh /bin/zsh; do
@@ -182,10 +195,26 @@ else
         fi
     done
     [[ -n "$zsh_path" ]] || abort "The installed zsh is missing from the registered login shells."
-    run_admin chsh -s "$zsh_path" "$username"
+    if [[ "$account_exists" == no ]]; then
+        require_commands useradd
+        run_admin useradd -m -s "$zsh_path" -- "$username"
+    else
+        require_commands chsh
+        run_admin chsh -s "$zsh_path" "$username"
+    fi
     read_login_shell
     [[ "$login_shell" == "$zsh_path" ]] || abort "The login shell did not change for $username."
     printf 'Log out and back in to start using zsh.\n'
+fi
+
+if (( dry_run )); then
+    printf '  Install and configure Oh My Zsh for %s.\n' "$username"
+elif (( EUID == 0 )); then
+    # The downloaded snapshot can be readable only by root.
+    runuser -u "$username" -- env -u BASH_ENV -u ZDOTDIR -u ZSH /bin/bash -s \
+        < "$root/setup-oh-my-zsh.sh"
+else
+    /bin/bash "$root/setup-oh-my-zsh.sh"
 fi
 
 if (( clone_repos )); then
