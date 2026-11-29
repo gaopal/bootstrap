@@ -8,20 +8,75 @@ if [[ $# == 1 && ( "$1" == -h || "$1" == --help ) ]]; then
     exit 0
 fi
 
-script=${BASH_SOURCE[0]:-}
-if [[ -z "$script" ]]; then
-    printf 'Run bash install.sh from a checkout of this repository.\n' >&2
-    exit 1
-fi
+require_commands() {
+    local command_name missing=
+    for command_name in "$@"; do
+        if ! command -v "$command_name" >/dev/null 2>&1; then
+            missing+=" $command_name"
+        fi
+    done
+    if [[ -n "$missing" ]]; then
+        printf 'Missing bootstrap commands:%s\n' "$missing" >&2
+        exit 1
+    fi
+}
 
-root=$(cd -- "$(dirname -- "$script")" && pwd)
+require_commands uname bash
 kernel=$(uname -s)
 
 case "$kernel" in
-    Darwin) exec bash "$root/install-macos.sh" "$@" ;;
-    Linux) exec bash "$root/install-linux.sh" "$@" ;;
+    Darwin) installer=install-macos.sh ;;
+    Linux) installer=install-linux.sh ;;
     *)
         printf 'Unsupported operating system: %s\n' "$kernel" >&2
         exit 1
         ;;
 esac
+
+script=${BASH_SOURCE[0]:-}
+if [[ -n "$script" ]]; then
+    require_commands dirname
+    root=$(cd -- "$(dirname -- "$script")" && pwd)
+    exec bash "$root/$installer" "$@"
+fi
+
+download_commands=(curl tar mktemp rm)
+if [[ "$kernel" == Darwin ]]; then
+    download_commands+=(mkdir)
+fi
+require_commands "${download_commands[@]}"
+
+snapshot=
+keep_snapshot=0
+cleanup() {
+    if [[ -n "$snapshot" ]] && (( ! keep_snapshot )); then
+        rm -rf -- "$snapshot"
+    fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+if [[ "$kernel" == Darwin ]]; then
+    cache="$HOME/Library/Application Support/gaopal-bootstrap"
+    mkdir -p -- "$cache"
+    snapshot=$(mktemp -d "$cache/main.XXXXXXXX")
+else
+    snapshot=$(mktemp -d "${TMPDIR:-/tmp}/gaopal-bootstrap.XXXXXXXX")
+fi
+
+archive="$snapshot/main.tar.gz"
+curl -fsSL --output "$archive" \
+    https://github.com/gaopal/bootstrap/archive/refs/heads/main.tar.gz
+tar -xzf "$archive" -C "$snapshot" --strip-components=1
+rm -- "$archive"
+if [[ ! -f "$snapshot/$installer" ]]; then
+    printf 'The downloaded main archive is missing %s.\n' "$installer" >&2
+    exit 1
+fi
+
+# Firefox profiles can link back to files in the macOS snapshot.
+if [[ "$kernel" == Darwin ]]; then
+    keep_snapshot=1
+fi
+bash "$snapshot/$installer" "$@"

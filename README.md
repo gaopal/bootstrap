@@ -5,21 +5,42 @@ The installer selects the platform automatically.
 
 ## Run the installer
 
-Clone this repository, then run the installer as your regular user with sudo access.
+Run the installer as your regular user with sudo access.
 
 ```sh
-git clone --branch main --single-branch https://github.com/gaopal/bootstrap.git
-cd bootstrap
-bash install.sh
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/gaopal/bootstrap/main/install.sh)"
 ```
 
-On Linux, preview package installation and the login shell change with
-`bash install.sh --dry-run`.
+The command uses `curl` and `tar` to download and unpack the `main` branch before
+starting the installer. On Linux, it removes the temporary snapshot on exit.
+On macOS, it keeps the snapshot under
+`~/Library/Application Support/gaopal-bootstrap/` so Firefox can keep using
+linked configuration files.
+
+On Linux, add `-- --dry-run` to preview package installation and the login shell
+change.
+
+```sh
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/gaopal/bootstrap/main/install.sh)" -- --dry-run
+```
+
+From a local checkout, run `bash install.sh` or `bash install.sh --dry-run` on Linux.
+
+The installer checks for the system commands needed to start, including `sudo`
+and the Linux package manager for a real installation. The remote command needs
+`curl` before it can start the installer. The installer lists missing prerequisites
+and exits if it cannot install them itself.
+
+On Ubuntu and Arch Linux, packages that provide missing commands are included
+in the regular package installation. On macOS, Homebrew installs any missing
+`gh` and `git` together before the GitHub setup. The installer checks that the
+required commands are available after installation. Linux `--dry-run` previews
+the package list without installing anything.
 
 ## macOS
 
 The macOS installer uses the [Brewfile](Brewfile) and application configuration in
-the current checkout. It targets Apple silicon Macs with Homebrew in
+the downloaded snapshot or local checkout. It targets Apple silicon Macs with Homebrew in
 `/opt/homebrew`. Review [install-macos.sh](install-macos.sh), [dock-items.txt](dock-items.txt),
 and [spaces-items.txt](spaces-items.txt) before starting. The installer reapplies
 system and application preferences and temporarily grants passwordless sudo

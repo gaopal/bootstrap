@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 
 # The macOS installer uses the configuration in this checkout.
+if ! command -v uname >/dev/null 2>&1; then
+    echo "Missing required macOS command: uname" >&2
+    exit 1
+fi
 if [ "$(uname -s)" != Darwin ]; then
     echo "The macOS installer requires macOS." >&2
     exit 1
@@ -24,7 +28,6 @@ SSH_KEY_FILE="$SSH_DIR/id_ed25519"
 ALLOWED_SIGNERS_FILE="$SSH_DIR/allowed_signers"
 GH_KEY_SCOPES="admin:public_key,admin:ssh_signing_key"
 GIT_DIR="$HOME/git"
-BOOTSTRAP_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
 SUDOERS_FILE="/etc/sudoers.d/bootstrap-nopasswd"
 
 set -eu
@@ -37,6 +40,16 @@ green_echo()(echo; echo -e "==> ${GREEN}$1${NC}")
 abort() {
   printf "%s\n" "$@" >&2
   exit 1
+}
+
+require_commands() {
+    local command_name missing=
+    for command_name in "$@"; do
+        if ! command -v "$command_name" >/dev/null 2>&1; then
+            missing+=" $command_name"
+        fi
+    done
+    [ -z "$missing" ] || abort "Missing required commands:$missing"
 }
 
 add_github_key() {
@@ -56,6 +69,15 @@ if [ -z "${BASH_VERSION:-}" ]
 then
   abort "Bash is required to run this script."
 fi
+
+system_commands=(bash sudo dirname scutil hostname mktemp id visudo install rm
+    caffeinate sleep softwareupdate sed launchctl mkdir ssh-keygen ssh grep cat
+    open defaults killall osascript plutil)
+if [ ! -x /opt/homebrew/bin/brew ]; then
+    system_commands+=(curl)
+fi
+require_commands "${system_commands[@]}"
+BOOTSTRAP_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
 
 green_echo "STARTING MAC BOOTSTRAP SCRIPT"
 echo "This script will set up command line tools, ssh, git, install all Homebrew"
@@ -146,25 +168,33 @@ fi
 
 green_echo "CHECK HOMEBREW STATUS"
 if [ ! -x /opt/homebrew/bin/brew ]; then
-	echo "Installing Homebrew..."
-	NONINTERACTIVE=1 /bin/bash -c \
-        "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+    echo "Installing Homebrew..."
+    homebrew_install="$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" \
+        || abort "Could not download the Homebrew installer."
+    NONINTERACTIVE=1 /bin/bash -c "$homebrew_install"
 else
 	echo "All good"
 fi
-eval "$(/opt/homebrew/bin/brew shellenv)"
+[ -x /opt/homebrew/bin/brew ] || abort "Homebrew is missing from /opt/homebrew/bin/brew."
+brew_env="$(/opt/homebrew/bin/brew shellenv)" || abort "Could not load the Homebrew environment."
+eval "$brew_env"
+require_commands brew
 
 green_echo "UPDATE HOMEBREW"
 brew update
 brew upgrade --yes
 
-green_echo "CHECK GITHUB CLI STATUS"
-if ! command -v gh &> /dev/null; then
-	echo "Installing the GitHub CLI..."
-	brew install gh
-else
-	echo "All good"
+green_echo "CHECK REQUIRED COMMANDS"
+missing_formulae=()
+for command_name in gh git; do
+    if ! command -v "$command_name" >/dev/null 2>&1; then
+        missing_formulae+=("$command_name")
+    fi
+done
+if [ -n "${missing_formulae[0]:-}" ]; then
+    brew install "${missing_formulae[@]}"
 fi
+require_commands gh git
 
 mkdir -p "$SSH_DIR"
 
