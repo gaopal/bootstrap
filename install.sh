@@ -4,7 +4,8 @@ set -euo pipefail
 if [[ $# == 1 && ( "$1" == -h || "$1" == --help ) ]]; then
     printf '%s\n' \
         'Usage: bash install.sh' \
-        'Linux options: --dry-run, --clone-repos'
+        'Linux options: --dry-run, --clone-repos' \
+        'Native Windows: run install-windows.ps1 in PowerShell'
     exit 0
 fi
 
@@ -27,6 +28,10 @@ kernel=$(uname -s)
 case "$kernel" in
     Darwin) installer=install-macos.sh ;;
     Linux) installer=install-linux.sh ;;
+    MINGW*|MSYS*|CYGWIN*)
+        printf '%s\n' 'On native Windows, run install-windows.ps1 in PowerShell.' >&2
+        exit 1
+        ;;
     *)
         printf 'Unsupported operating system: %s\n' "$kernel" >&2
         exit 1

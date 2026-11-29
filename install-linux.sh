@@ -223,15 +223,11 @@ if (( clone_repos )); then
     while IFS= read -r repo || [[ -n "$repo" ]]; do
         [[ -z "$repo" || "$repo" == \#* ]] && continue
         [[ "$repo" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || abort "Invalid repository name: $repo"
-        owner=gaopal
-        if [[ "$repo" == home ]]; then
-            owner=gaopengfei
-        fi
         destination="$git_dir/$repo"
         if [[ -e "$destination" || -L "$destination" ]]; then
             printf 'Keeping existing path %s.\n' "$destination"
             continue
         fi
-        run git clone "git@github.com:$owner/$repo.git" "$destination"
+        run git clone "git@github.com:gaopal/$repo.git" "$destination"
     done < "$root/github-repos.txt"
 fi

@@ -16,8 +16,7 @@ if [ "$#" -ne 0 ]; then
 fi
 
 # Settings
-GITHUB_USERNAME="gaopal"
-HOME_REPO_OWNER="gaopengfei"
+DOTFILES_REMOTE="git@github.com:gaopal/dotfiles.git"
 
 GIT_NAME="gaopal"
 GIT_EMAIL="297095+gaopal@users.noreply.github.com"
@@ -331,26 +330,31 @@ if [ -d /Applications/Figma.app ] || [ -d "$HOME/Applications/Figma.app" ]; then
     "$BOOTSTRAP_DIR/figma-setup.sh"
 fi
 
-green_echo "INSTALLING GITHUB REPOSITORIES"
-mkdir -p "$GIT_DIR"
-while read -r repo; do
-    if [ -d "$GIT_DIR/$repo" ]
-    then
-        echo "Refreshing the $repo repository"
-        cd "$GIT_DIR/$repo"
-        git pull
-        cd "$HOME"
-    else
-        echo "Cloning the entire $repo repository"
-        cd "$GIT_DIR"
-        owner="$GITHUB_USERNAME"
-        if [ "$repo" = "home" ]; then
-            owner="$HOME_REPO_OWNER"
-        fi
-        git clone "git@github.com:$owner/$repo"
-        cd "$HOME"
-    fi
-done < "$BOOTSTRAP_DIR/github-repos.txt"
+green_echo "GETTING DOTFILES"
+dotfiles_dir="$GIT_DIR/dotfiles"
+if [ -e "$dotfiles_dir" ] || [ -L "$dotfiles_dir" ]; then
+    [ -e "$dotfiles_dir/.git" ] || abort "Expected a Git checkout at $dotfiles_dir."
+    origin="$(git -C "$dotfiles_dir" remote get-url origin)"
+    case "$origin" in
+        git@github.com:gaopal/dotfiles|git@github.com:gaopal/dotfiles.git|\
+        https://github.com/gaopal/dotfiles|https://github.com/gaopal/dotfiles.git|\
+        ssh://git@github.com/gaopal/dotfiles|ssh://git@github.com/gaopal/dotfiles.git) ;;
+        *) abort "The checkout at $dotfiles_dir has a different origin." ;;
+    esac
+    branch="$(git -C "$dotfiles_dir" branch --show-current)"
+    changes="$(git -C "$dotfiles_dir" status --porcelain)"
+    [ "$branch" = main ] && [ -z "$changes" ] \
+        || abort "Use a clean main checkout at $dotfiles_dir. Back up the existing checkout before replacing it."
+    git -C "$dotfiles_dir" fetch origin main
+    git -C "$dotfiles_dir" merge --ff-only FETCH_HEAD
+    local_commit="$(git -C "$dotfiles_dir" rev-parse HEAD)"
+    remote_commit="$(git -C "$dotfiles_dir" rev-parse FETCH_HEAD)"
+    [ "$local_commit" = "$remote_commit" ] \
+        || abort "The checkout at $dotfiles_dir contains local commits. Use a clean checkout of origin/main."
+else
+    mkdir -p "$GIT_DIR"
+    git clone --branch main --single-branch "$DOTFILES_REMOTE" "$dotfiles_dir"
+fi
 
 green_echo "INITIALIZING DROPBOX"
 DROPBOX_INFO="$HOME/.dropbox/info.json"
@@ -386,10 +390,9 @@ if command -v bw &> /dev/null && command -v jq &> /dev/null; then
     fi
 fi
 
-green_echo "DOWNLOADING AND INSTALLING DOTFILE CONFIGS"
-cd "$GIT_DIR/home"
-./install.sh
-cd "$HOME"
+green_echo "INSTALLING DOTFILE CONFIGS"
+[ -f "$dotfiles_dir/install.sh" ] || abort "The macOS dotfiles installer is missing from $dotfiles_dir."
+/bin/bash "$dotfiles_dir/install.sh"
 
 green_echo "SET UP ZSH AND OH MY ZSH"
 username="$(id -un)"

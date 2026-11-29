@@ -1,7 +1,7 @@
 # Bootstrap
 
-Set up an installed macOS, Ubuntu, or Arch Linux system from the `main` branch.
-The installer selects the platform automatically.
+Set up macOS, Ubuntu, Arch Linux, or Windows from the `main` branch.
+The Bash entry selects macOS or Linux. Native Windows uses PowerShell.
 
 ## Run the installer
 
@@ -40,14 +40,14 @@ the package list without installing anything.
 
 ## zsh and Oh My Zsh
 
-All three platforms install zsh and set it as the login shell when needed. On
+macOS, Ubuntu, and Arch Linux install zsh and set it as the login shell when needed. On
 macOS, an existing zsh login shell is kept, and users switching from another shell
 use `/bin/zsh`. Oh My Zsh is installed after the macOS dotfiles.
 
 Oh My Zsh is installed in the target user's home directory by default. Linux
 installations started as root run this step as `gaopengfei` so the user owns the
-files. The installer reuses an existing installation and keeps the contents of
-`.zshrc`. When configuration is needed, it appends a marked block that loads Oh
+files. The Oh My Zsh setup reuses an existing installation and keeps the contents
+of the current `.zshrc`. When configuration is needed, it appends a marked block that loads Oh
 My Zsh, defaulting to the `robbyrussell` theme and the `git` plugin.
 
 ## macOS
@@ -58,6 +58,42 @@ the downloaded snapshot or local checkout. It targets Apple silicon Macs with Ho
 and [spaces-items.txt](spaces-items.txt) before starting. The installer reapplies
 system and application preferences and temporarily grants passwordless sudo
 during setup. GitHub SSH key registration may open a browser for authentication.
+
+The installer runs `gaopal/dotfiles` from its `main` branch to apply user
+configuration. See the checkout and backup notes below.
+
+## Windows
+
+Run in a regular PowerShell window for the target Windows user. From a local
+checkout, run `.\install-windows.ps1 -WhatIf` to preview or
+`.\install-windows.ps1` to install. To download the standalone script:
+
+```powershell
+$installer = Join-Path $env:TEMP 'gaopal-bootstrap-windows.ps1'
+Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/gaopal/bootstrap/main/install-windows.ps1' -OutFile $installer
+Unblock-File -LiteralPath $installer
+& $installer -WhatIf
+& $installer
+```
+
+Scoop is installed in `C:\work\scoop` by default. Use `-ScoopDirectory` to
+choose another writable path for a first installation. The installer reuses an
+existing Scoop installation. It installs Git if needed and then installs any
+missing PowerShell, Windows Terminal, and VS Code packages together.
+
+The installer checks out `gaopal/dotfiles` on `main` and runs its `install.ps1`
+to apply WSL, VS Code, and Windows Terminal settings. The private repository
+requires an authorized GitHub account. Portable Git from Scoop uses Git
+Credential Manager for this checkout. Inside an Ubuntu or Arch Linux WSL
+distribution, use the Linux instructions to install zsh and Oh My Zsh.
+
+### Updating the dotfiles checkout
+
+macOS and Windows use the `git/dotfiles` directory under the user's home.
+An existing checkout must be clean and on `main` and can only be fast-forwarded
+to the remote revision. Back up and move any old checkout outside that path
+before retrying. The dotfiles installer backs up replaced user configuration in
+`~/.dotfiles-backups/` and reports the backup location.
 
 ## Linux
 
