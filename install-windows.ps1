@@ -51,6 +51,7 @@ $packages = [ordered]@{
     'main/yq'                 = 'yq'
     'main/kubectl'            = 'kubectl'
     'main/neovim'             = 'nvim'
+    'main/oh-my-posh'         = 'oh-my-posh'
     'main/poetry'             = 'poetry'
     'main/ripgrep'            = 'rg'
     'main/ruff'               = 'ruff'

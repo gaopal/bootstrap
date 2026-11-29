@@ -99,7 +99,7 @@ and sd. If MSVC or the Windows SDK is missing, the installer runs the signed
 Microsoft Build Tools installer, which can prompt for elevation or a restart.
 
 The Scoop package list includes Beyond Compare, Codex, Poetry, uv, Scoop Search,
-and the Scoop completion module. Run `scoop-search <term>` to search directly.
+the Scoop completion module, and Oh My Posh. Run `scoop-search <term>` to search directly.
 In a new PowerShell session, load completions and optionally replace the built-in
 `scoop search` for that session.
 
@@ -109,10 +109,15 @@ Import-Module scoop-completion
 ```
 
 The installer checks out `gaopal/dotfiles` on `main` and runs its `install.ps1`
-to apply WSL, VS Code, and Windows Terminal settings. The private repository
+to apply WSL, PowerShell, VS Code, and Windows Terminal settings. The private repository
 requires an authorized GitHub account. Portable Git from Scoop uses Git
 Credential Manager for this checkout. Inside an Ubuntu or Arch Linux WSL
 distribution, use the Linux instructions to install zsh and Oh My Zsh.
+
+The [optional Scoop list](platforms/windows/scoop-optional.txt) contains
+additional packages from the official Main and Extras buckets. Install individual
+entries with `scoop install <bucket/package>`. Enable the Extras bucket with
+`scoop bucket add extras` if needed.
 
 ### Updating the dotfiles checkout
 
