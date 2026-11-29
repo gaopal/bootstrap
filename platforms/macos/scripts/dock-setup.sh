@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
 # Set up the Dock with apps from 'dock-items.txt'
+config_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../config" && pwd)" || exit 1
 
 # Full reset to default
 defaults delete com.apple.dock
@@ -17,7 +18,7 @@ echo
 tiles=()
 while read -r dock_item; do
     tiles+=("<dict><key>tile-data</key><dict><key>file-data</key><dict><key>_CFURLString</key><string>$dock_item</string><key>_CFURLStringType</key><integer>0</integer></dict></dict></dict>")
-done < dock-items.txt
+done < "$config_dir/dock-items.txt"
 defaults write com.apple.dock "persistent-apps" -array "${tiles[@]}"
 
 # Reset recent apps

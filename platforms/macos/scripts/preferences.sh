@@ -6,15 +6,14 @@
 # $XDG_CONFIG_HOME set
 # Dotfiles installed
 
-GIT_DIR="$HOME/git"
-BOOTSTRAP_REPO_NAME="bootstrap"
+config_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../config" && pwd)" || exit 1
 
 # MAC PREFERENCES
 
 # Keyboard remapping
 mkdir -p "$HOME/Library/LaunchAgents"
-cp "$GIT_DIR/$BOOTSTRAP_REPO_NAME/com.local.KeyRemapping.plist" \
-    "$HOME/Library/LaunchAgents/com.local.KeyRemapping.plist"
+cp "$config_dir/com.local.KeyRemapping.plist" \
+    "$HOME/Library/LaunchAgents/com.local.KeyRemapping.plist" || exit 1
 
 # launchd only scans LaunchAgents at login, so load it now to apply the
 # mapping without logging out. Unload first so re-runs pick up changes

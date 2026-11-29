@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 
-# Link 'firefox/user.js' and 'firefox/userChrome.css' into every Firefox profile
+# Link the bundled user.js and userChrome.css into every Firefox profile
 # Profiles added later need a re-run of this script
 
 PROFILES_DIR="$HOME/Library/Application Support/Firefox/Profiles"
-FIREFOX_DIR="$(cd "$(dirname "$0")" && pwd)/firefox"
+FIREFOX_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../config/firefox" && pwd)" || exit 1
 
 # Every profile has its own folder here, including ones about:profiles hides
 shopt -s nullglob

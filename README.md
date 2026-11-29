@@ -3,6 +3,14 @@
 Set up macOS, Ubuntu, Arch Linux, or Windows from the `main` branch.
 The Bash entry selects macOS or Linux. Native Windows uses PowerShell.
 
+## Repository layout
+
+- `install.sh` is the macOS and Linux entry point
+- `install-windows.ps1` is the standalone Windows entry point
+- `platforms/macos/` contains the installer, Brewfile, application scripts, and configuration
+- `platforms/linux/` contains the installer, distro package lists, and Ubuntu user-tool setup
+- `scripts/` contains helpers shared across the Unix installers
+
 ## Run the installer
 
 Run the installer as your regular user with sudo access. On Linux, you can also
@@ -53,12 +61,16 @@ when needed, defaulting to the `robbyrussell` theme and the `git` plugin.
 
 ## macOS
 
-The macOS installer uses the [Brewfile](Brewfile) and application configuration in
+The macOS installer uses the [Brewfile](platforms/macos/Brewfile) and application configuration in
 the downloaded snapshot or local checkout. It targets Apple silicon Macs with Homebrew in
-`/opt/homebrew`. Review [install-macos.sh](install-macos.sh), [dock-items.txt](dock-items.txt),
-and [spaces-items.txt](spaces-items.txt) before starting. The installer reapplies
+`/opt/homebrew`. Review [install.sh](platforms/macos/install.sh),
+[dock-items.txt](platforms/macos/config/dock-items.txt), and
+[spaces-items.txt](platforms/macos/config/spaces-items.txt) before starting. The installer reapplies
 system and application preferences and renews the normal sudo session during
 setup. GitHub SSH key registration may open a browser for authentication.
+
+If Firefox profiles link directly to an older local checkout, rerun
+`bash platforms/macos/scripts/firefox-setup.sh` to refresh the links.
 
 The installer runs `gaopal/dotfiles` from its `main` branch to apply user
 configuration. See the checkout and backup notes below.
@@ -80,7 +92,11 @@ Unblock-File -LiteralPath $installer
 Scoop is installed in `C:\work\scoop` by default. Use `-ScoopDirectory` to
 choose another writable path for a first installation. The installer reuses an
 existing Scoop installation. It installs Git if needed and then installs any
-missing PowerShell, Windows Terminal, and VS Code packages together.
+missing PowerShell, Windows Terminal, VS Code, and development packages together.
+On x64 and ARM64 Windows, the installer uses Scoop for Rustup and the other
+developer tools. ARM64 requires Windows 11 for x64-only packages such as AWS CLI
+and sd. If MSVC or the Windows SDK is missing, the installer runs the signed
+Microsoft Build Tools installer, which can prompt for elevation or a restart.
 
 The installer checks out `gaopal/dotfiles` on `main` and runs its `install.ps1`
 to apply WSL, VS Code, and Windows Terminal settings. The private repository
@@ -98,12 +114,20 @@ before retrying. The dotfiles installer backs up replaced user configuration in
 
 ## Linux
 
-- **Ubuntu 26.04 LTS (Resolute Raccoon)** uses APT and [packages/ubuntu.txt](packages/ubuntu.txt).
+- **Ubuntu 26.04 LTS (Resolute Raccoon)** uses APT and [ubuntu.txt](platforms/linux/packages/ubuntu.txt).
   Enable the standard Ubuntu repositories, including Universe. The `fd-find`
   and `bat` packages provide `fdfind` and `batcat`, respectively
-- **Arch Linux** uses [packages/archlinux.txt](packages/archlinux.txt) and runs
+- **Arch Linux** uses [archlinux.txt](platforms/linux/packages/archlinux.txt) and runs
   `pacman -Syu --needed` to upgrade the system and install the selected packages
   in one transaction. Review the Arch Linux news before upgrading
+
+On native Ubuntu, IntelliJ IDEA and PyCharm come from the Snap Store. Obsidian
+comes from the Snap Store on amd64 and from the official AppImage on ARM64,
+where the target user can launch it with `obsidian --no-sandbox` as documented
+by Obsidian. Ubuntu uses no Flatpak
+packages. Native Arch Linux installs the three desktop apps from its official
+repositories. Ubuntu and Arch Linux running under WSL skip these desktop apps
+and still install the CLI tools.
 
 After package installation, the installer sets the regular user's default login
 shell to zsh if needed. When run as root, it calls the package manager directly
@@ -114,5 +138,50 @@ in as the target user to use the new shell.
 Verify it with `getent passwd "$(id -un)"` as that user.
 
 Run as a regular user with `--clone-repos` on Linux to clone the repositories in
-[github-repos.txt](github-repos.txt) over SSH into `~/git`. Set up GitHub SSH
+[github-repos.txt](platforms/linux/github-repos.txt) over SSH into `~/git`. Set up GitHub SSH
 access first. Existing destination paths are preserved.
+
+## Development tools
+
+All four platforms install Python 3 with pip and virtual environments, uv,
+Rust with Cargo, rustfmt and Clippy, Go, Node.js with npm and TypeScript,
+and JDK 21 with Maven and Gradle.
+
+The four platforms also provide aria2, AWS CLI, Codex CLI, fd, fzf, jq, Mike
+Farah's yq v4, kubectl, Neovim, Poetry, ripgrep, Ruff, sd, and which. On macOS,
+`which` comes with the OS. macOS installs Obsidian, IntelliJ IDEA, and PyCharm
+through Homebrew, and native Windows installs them through Scoop.
+
+On Ubuntu 26.04, `pipx` installs uv and Ruff and npm installs Codex for the
+target user. The installer checks the SHA-256 digests of the upstream yq and
+kubectl binaries before placing them in the user's executable directory. It reuses a
+compatible Gradle or verifies and installs the official Gradle 9.2.1 distribution
+under the target user's data directory. Ubuntu's packaged Gradle 4.4 predates
+support for running on Java 21. Open a new shell to pick up the user tool path.
+
+Check the toolchain after installation:
+
+```text
+python3 --version
+python3 -m pip --version
+uv --version
+rustc --version
+cargo --version
+rustfmt --version
+cargo clippy --version
+go version
+node --version
+npm --version
+tsc --version
+javac -version
+mvn --version
+gradle --version
+```
+
+Use `python` in place of `python3` in Windows PowerShell. To select JDK 21 on a
+Mac with several JDKs installed, set the Java home in the terminal or IDE:
+
+```bash
+export JAVA_HOME="$(/usr/libexec/java_home -F -v 21)"
+export PATH="$JAVA_HOME/bin:$PATH"
+```

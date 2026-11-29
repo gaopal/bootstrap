@@ -53,6 +53,18 @@ case "${ID:-}" in
         ;;
     *) abort "Unsupported Linux distribution: ${ID:-unknown}." ;;
 esac
+
+wsl=0
+if [[ -n "${WSL_DISTRO_NAME:-}" || -n "${WSL_INTEROP:-}" ]]; then
+    wsl=1
+elif [[ -r /proc/sys/kernel/osrelease ]] && (
+    read -r kernel_release < /proc/sys/kernel/osrelease
+    shopt -s nocasematch
+    [[ "$kernel_release" == *microsoft* || "$kernel_release" == *wsl* ]]
+); then
+    wsl=1
+fi
+
 username='the current user'
 if (( EUID == 0 )); then
     username=gaopengfei
@@ -67,7 +79,8 @@ if (( ! dry_run )); then
     fi
 fi
 require_commands "${prerequisites[@]}"
-root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+platform_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+oh_my_zsh_setup="$platform_dir/../../scripts/setup-oh-my-zsh.sh"
 
 read_login_shell() {
     local account account_uid status
@@ -112,13 +125,32 @@ run_admin() {
     fi
 }
 
-package_file="$root/packages/$distribution.txt"
+package_file="$platform_dir/packages/$distribution.txt"
 packages=()
 while IFS= read -r package || [[ -n "$package" ]]; do
     [[ -z "$package" || "$package" == \#* ]] && continue
+    if (( wsl )) && [[ "$package" == openjdk-21-jdk ]]; then
+        package=openjdk-21-jdk-headless
+    fi
     packages+=("$package")
 done < "$package_file"
 (( ${#packages[@]} > 0 )) || abort "No packages listed in $package_file."
+
+ubuntu_user_args=()
+if (( wsl )); then
+    printf 'WSL detected. Skipping Obsidian, IntelliJ IDEA, and PyCharm.\n'
+elif [[ "$distribution" == ubuntu ]]; then
+    packages+=(snapd)
+    ubuntu_snaps=(intellij-idea pycharm)
+    if [[ "$(uname -m)" == aarch64 ]]; then
+        packages+=(libfuse2t64)
+        ubuntu_user_args+=(--obsidian-appimage)
+    else
+        ubuntu_snaps+=(obsidian)
+    fi
+else
+    packages+=(obsidian intellij-idea-oss pycharm-community-edition)
+fi
 
 add_missing_command_package() {
     local command_name=$1 provider=$2 listed_package
@@ -164,7 +196,16 @@ else
 fi
 
 if (( ! dry_run )); then
-    required=(getent zsh git grep mkdir)
+    required=(getent zsh git grep mkdir python3 rustc cargo rustfmt cargo-clippy go node npm tsc javac mvn
+        aria2c aws fzf jq nvim poetry rg sd which)
+    if [[ "$distribution" == ubuntu ]]; then
+        required+=(fdfind pipx curl sha256sum unzip)
+        if (( ! wsl )); then
+            required+=(snap)
+        fi
+    else
+        required+=(uv gradle codex fd yq kubectl ruff)
+    fi
     if (( EUID != 0 )); then
         required+=(id)
     else
@@ -212,9 +253,31 @@ if (( dry_run )); then
 elif (( EUID == 0 )); then
     # The downloaded snapshot can be readable only by root.
     runuser -u "$username" -- env -u BASH_ENV -u ZDOTDIR -u ZSH /bin/bash -s \
-        < "$root/setup-oh-my-zsh.sh"
+        < "$oh_my_zsh_setup"
 else
-    /bin/bash "$root/setup-oh-my-zsh.sh"
+    /bin/bash "$oh_my_zsh_setup"
+fi
+
+if [[ "$distribution" == ubuntu ]]; then
+    if (( dry_run )); then
+        printf '  Install uv, Ruff, Codex, yq v4, kubectl, and a Java 21-compatible Gradle for %s if needed.\n' "$username"
+        if (( ${#ubuntu_user_args[@]} )); then
+            printf '  Install the official ARM64 Obsidian AppImage for %s if needed.\n' "$username"
+        fi
+    elif (( EUID == 0 )); then
+        runuser -u "$username" -- env -u BASH_ENV -u PIPX_HOME -u PIPX_BIN_DIR -u XDG_DATA_HOME \
+            /bin/bash -s -- "${ubuntu_user_args[@]}" \
+            < "$platform_dir/setup-ubuntu-dev-tools.sh"
+    else
+        /bin/bash "$platform_dir/setup-ubuntu-dev-tools.sh" "${ubuntu_user_args[@]}"
+    fi
+    if (( ! wsl )); then
+        for app in "${ubuntu_snaps[@]}"; do
+            if (( dry_run )) || ! snap list "$app" >/dev/null 2>&1; then
+                run_admin snap install "$app" --classic
+            fi
+        done
+    fi
 fi
 
 if (( clone_repos )); then
@@ -229,5 +292,5 @@ if (( clone_repos )); then
             continue
         fi
         run git clone "git@github.com:gaopal/$repo.git" "$destination"
-    done < "$root/github-repos.txt"
+    done < "$platform_dir/github-repos.txt"
 fi

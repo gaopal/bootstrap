@@ -15,14 +15,54 @@ if ($ScoopDirectory -notmatch '^[A-Za-z]:[\\/]') {
 
 $dotfilesUrl = 'https://github.com/gaopal/dotfiles.git'
 $dotfiles = Join-Path $HOME 'git/dotfiles'
+$architecture = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+switch ($architecture) {
+    'AMD64' {
+        $rustArchitecture = 'x86_64'
+        $sdkArchitecture = 'x64'
+        $vcComponent = 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64'
+    }
+    'ARM64' {
+        $rustArchitecture = 'aarch64'
+        $sdkArchitecture = 'arm64'
+        $vcComponent = 'Microsoft.VisualStudio.Component.VC.Tools.ARM64'
+    }
+    default { throw 'The Windows developer tool packages require x64 or ARM64 Windows.' }
+}
 $packages = [ordered]@{
     'main/pwsh'               = 'pwsh'
     'extras/windows-terminal' = 'wt'
     'extras/vscode'           = 'code'
+    'main/python'             = 'python'
+    'main/uv'                 = 'uv'
+    'main/rustup'             = 'rustup'
+    'main/go'                 = 'go'
+    'main/nodejs-lts'          = 'node'
+    'main/typescript'          = 'tsc'
+    'java/microsoft21-jdk'    = 'javac'
+    'main/maven'              = 'mvn'
+    'main/gradle'             = 'gradle'
+    'main/aria2'              = 'aria2c'
+    'main/aws'                = 'aws'
+    'main/codex'              = 'codex'
+    'main/fd'                 = 'fd'
+    'main/fzf'                = 'fzf'
+    'main/jq'                 = 'jq'
+    'main/yq'                 = 'yq'
+    'main/kubectl'            = 'kubectl'
+    'main/neovim'             = 'nvim'
+    'main/poetry'             = 'poetry'
+    'main/ripgrep'            = 'rg'
+    'main/ruff'               = 'ruff'
+    'main/sd'                 = 'sd'
+    'main/which'              = 'which.exe'
+    'extras/obsidian'         = 'obsidian'
+    'extras/idea'             = 'idea64'
+    'extras/pycharm'          = 'pycharm64'
 }
 
 if (-not $PSCmdlet.ShouldProcess('Windows user environment',
-        "Install Scoop at $ScoopDirectory if needed, install missing Git, PowerShell, Windows Terminal and VS Code, and apply $dotfilesUrl (main)")) {
+        "Install Scoop at $ScoopDirectory if needed, add missing development tools and MSVC Build Tools, and apply $dotfilesUrl (main)")) {
     return
 }
 
@@ -78,7 +118,50 @@ function Get-ScoopInventory {
     (Invoke-Scoop -Arguments @('export') | Out-String) | ConvertFrom-Json
 }
 
-# Adding the extras bucket requires Git.
+function Test-MSVCBuildTools {
+    $programFiles = [Environment]::GetFolderPath('ProgramFilesX86')
+    $vswhere = Join-Path $programFiles 'Microsoft Visual Studio/Installer/vswhere.exe'
+    if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) {
+        return $false
+    }
+    $compiler = & $vswhere -latest -products '*' -requires $vcComponent -property installationPath
+    if ($LASTEXITCODE -ne 0 -or -not $compiler) {
+        return $false
+    }
+    $sdk = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots' -ErrorAction SilentlyContinue
+    $kit = if ($sdk.KitsRoot10) { $sdk.KitsRoot10 } else { Join-Path $programFiles 'Windows Kits/10' }
+    foreach ($version in Get-ChildItem -LiteralPath (Join-Path $kit 'Lib') -Directory -ErrorAction SilentlyContinue) {
+        if (Test-Path -LiteralPath (Join-Path $version.FullName "um/$sdkArchitecture/kernel32.lib") -PathType Leaf) {
+            return $true
+        }
+    }
+    return $false
+}
+
+if (-not (Test-MSVCBuildTools)) {
+    $installer = Join-Path ([IO.Path]::GetTempPath()) "vs-buildtools-$([Guid]::NewGuid().ToString('N')).exe"
+    try {
+        Invoke-WebRequest -UseBasicParsing -Uri 'https://aka.ms/vs/17/release/vs_BuildTools.exe' -OutFile $installer
+        $signature = Get-AuthenticodeSignature -LiteralPath $installer
+        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Microsoft Corporation') {
+            throw 'Could not verify the Microsoft Build Tools installer signature.'
+        }
+        $process = Start-Process -FilePath $installer -ArgumentList @(
+            '--passive', '--wait', '--norestart', '--add', 'Microsoft.VisualStudio.Workload.VCTools',
+            '--includeRecommended', '--add', $vcComponent
+        ) -Verb RunAs -Wait -PassThru
+        if ($process.ExitCode -in @(1641, 3010)) {
+            throw 'Restart Windows to finish installing MSVC Build Tools, then run bootstrap again.'
+        }
+        if ($process.ExitCode -ne 0 -or -not (Test-MSVCBuildTools)) {
+            throw "MSVC Build Tools or the Windows SDK is unavailable after installation (exit $($process.ExitCode))."
+        }
+    } finally {
+        Remove-Item -LiteralPath $installer -ErrorAction SilentlyContinue
+    }
+}
+
+# Adding the extras or java bucket requires Git.
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
     Invoke-Scoop -Arguments @('install', 'main/git')
 }
@@ -90,15 +173,26 @@ $inventory = Get-ScoopInventory
 $missing = @(
     foreach ($package in $packages.Keys) {
         $name = ($package -split '/', 2)[1]
-        if ($name -notin @($inventory.apps.Name) -and
-            -not (Get-Command $packages[$package] -ErrorAction SilentlyContinue)) {
+        if ($name -in @($inventory.apps.Name)) {
+            continue
+        }
+        $command = Get-Command $packages[$package] -ErrorAction SilentlyContinue
+        $available = [bool]$command
+        if ($package -eq 'main/python' -and $command.Source -like '*\Microsoft\WindowsApps\python.exe') {
+            $available = $false
+        } elseif ($package -eq 'java/microsoft21-jdk' -and $available) {
+            $available = (& $command -version) -match '^javac 21(?:\.|$)'
+        }
+        if (-not $available) {
             $package
         }
     }
 )
 if ($missing.Count) {
-    if (($missing -like 'extras/*').Count -and 'extras' -notin @($inventory.buckets.Name)) {
-        Invoke-Scoop -Arguments @('bucket', 'add', 'extras')
+    foreach ($bucket in @('extras', 'java')) {
+        if (($missing -like "$bucket/*").Count -and $bucket -notin @($inventory.buckets.Name)) {
+            Invoke-Scoop -Arguments @('bucket', 'add', $bucket)
+        }
     }
     Invoke-Scoop -Arguments (@('install') + $missing)
     $installed = (Get-ScoopInventory).apps.Name
@@ -106,6 +200,31 @@ if ($missing.Count) {
         if (($package -split '/', 2)[1] -notin @($installed)) {
             throw "Scoop did not install $package."
         }
+    }
+}
+
+$toolchain = "stable-${rustArchitecture}-pc-windows-msvc"
+$toolchains = @(rustup toolchain list)
+if ($LASTEXITCODE -ne 0) {
+    throw 'Rustup could not list installed toolchains.'
+}
+$components = @()
+if ($toolchains -match "^$toolchain(?:\s|$)") {
+    $components = @(rustup component list --toolchain $toolchain --installed)
+    if ($LASTEXITCODE -ne 0) {
+        throw "Rustup could not list components in $toolchain."
+    }
+}
+if (-not ($components -match '^rustfmt-') -or -not ($components -match '^clippy-')) {
+    rustup toolchain install $toolchain --profile minimal --component rustfmt --component clippy
+    if ($LASTEXITCODE -ne 0) {
+        throw "Rustup could not install $toolchain with rustfmt and Clippy."
+    }
+}
+if (-not ($toolchains -match '\(default\)')) {
+    rustup default $toolchain
+    if ($LASTEXITCODE -ne 0) {
+        throw "Rustup could not select $toolchain."
     }
 }
 

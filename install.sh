@@ -26,8 +26,8 @@ require_commands uname bash
 kernel=$(uname -s)
 
 case "$kernel" in
-    Darwin) installer=install-macos.sh ;;
-    Linux) installer=install-linux.sh ;;
+    Darwin) installer=platforms/macos/install.sh ;;
+    Linux) installer=platforms/linux/install.sh ;;
     MINGW*|MSYS*|CYGWIN*)
         printf '%s\n' 'On native Windows, run install-windows.ps1 in PowerShell.' >&2
         exit 1

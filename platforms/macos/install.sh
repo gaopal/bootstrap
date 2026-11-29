@@ -76,6 +76,7 @@ if [ ! -x /opt/homebrew/bin/brew ]; then
 fi
 require_commands "${system_commands[@]}"
 BOOTSTRAP_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
+SCRIPTS_DIR="$BOOTSTRAP_DIR/scripts"
 
 green_echo "STARTING MAC BOOTSTRAP SCRIPT"
 echo "This script will set up command line tools, ssh, git, install all Homebrew"
@@ -252,6 +253,8 @@ BUNDLE_FAILED=""
 if ! brew bundle --no-upgrade --file "$BOOTSTRAP_DIR/Brewfile"; then
     BUNDLE_FAILED="yes"
 fi
+require_commands python3 uv rustc cargo rustfmt cargo-clippy go node npm tsc mvn gradle
+/usr/libexec/java_home -F -v 21 > /dev/null || abort "JDK 21 was not installed."
 brew cleanup
 
 # Pin Neovim if it was installed successfully
@@ -272,26 +275,23 @@ else
 fi
 
 green_echo "SET PREFERENCES"
-"$BOOTSTRAP_DIR/preferences.sh"
+"$SCRIPTS_DIR/preferences.sh"
 
 green_echo "SETUP THE DOCK"
-cd "$BOOTSTRAP_DIR"
-./dock-setup.sh
-cd "$HOME"
+"$SCRIPTS_DIR/dock-setup.sh"
 
 green_echo "ASSIGN APPS TO DESKTOPS"
-cd "$BOOTSTRAP_DIR"
-./spaces-setup.sh
+"$SCRIPTS_DIR/spaces-setup.sh"
 cd "$HOME"
 
 if [ -d /Applications/Firefox.app ] || [ -d "$HOME/Applications/Firefox.app" ]; then
     green_echo "LINKING THE FIREFOX USERCHROME.CSS"
-    "$BOOTSTRAP_DIR/firefox-setup.sh"
+    "$SCRIPTS_DIR/firefox-setup.sh"
 fi
 
 if [ -d /Applications/Figma.app ] || [ -d "$HOME/Applications/Figma.app" ]; then
     green_echo "KEEPING FIGMAAGENT OUT OF THE LOGIN ITEMS"
-    "$BOOTSTRAP_DIR/figma-setup.sh"
+    "$SCRIPTS_DIR/figma-setup.sh"
 fi
 
 green_echo "GETTING DOTFILES"
@@ -349,7 +349,7 @@ fi
 MAIL_FAILED=""
 if command -v bw &> /dev/null && command -v jq &> /dev/null; then
     green_echo "SETTING UP THE MAIL ACCOUNTS"
-    if ! "$BOOTSTRAP_DIR/mail-setup.sh"; then
+    if ! "$SCRIPTS_DIR/mail-setup.sh"; then
         MAIL_FAILED="yes"
     fi
 fi
@@ -366,7 +366,7 @@ case "$current_shell" in
     */zsh) ;;
     *) sudo chsh -s /bin/zsh "$username" ;;
 esac
-/bin/bash "$BOOTSTRAP_DIR/setup-oh-my-zsh.sh" --install-only
+/bin/bash "$BOOTSTRAP_DIR/../../scripts/setup-oh-my-zsh.sh" --install-only
 
 if command -v skhd &> /dev/null; then
     green_echo "STARTING SKHD"
@@ -413,7 +413,7 @@ if [ -n "$BUNDLE_FAILED" ]; then
 fi
 if [ -n "$MAIL_FAILED" ]; then
     echo "WARNING: the Mail accounts weren't set up, see the output above," >&2
-    echo "then run: $BOOTSTRAP_DIR/mail-setup.sh" >&2
+    echo "then run: $SCRIPTS_DIR/mail-setup.sh" >&2
 fi
 
 echo "Open a new terminal window to load the new PATH and dotfiles"

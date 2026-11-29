@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 
 # Assign apps to Desktops from 'spaces-items.txt' (Desktop number, bundle ID)
+config_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../config" && pwd)" || exit 1
+spaces_file="$config_dir/spaces-items.txt"
 # The Desktops themselves have to be created by hand in Mission Control
 
 SPACES="SpacesDisplayConfiguration.Management Data.Monitors.0.Spaces"
@@ -18,7 +20,7 @@ load_desktops() {
     done
 }
 
-needed="$(cut -d ' ' -f 1 spaces-items.txt | sort -n | tail -1)"
+needed="$(cut -d ' ' -f 1 "$spaces_file" | sort -n | tail -1)"
 load_desktops
 while [ "${#desktops[@]}" -lt "$needed" ]; do
     echo "Found ${#desktops[@]} Desktops, but $needed are needed"
@@ -30,7 +32,7 @@ done
 bindings=()
 while read -r desktop bundle_id; do
     bindings+=("$(echo "$bundle_id" | tr '[:upper:]' '[:lower:]')" "${desktops[$((desktop - 1))]}")
-done < spaces-items.txt
+done < "$spaces_file"
 defaults write com.apple.spaces "app-bindings" -dict "${bindings[@]}"
 
 killall Dock
