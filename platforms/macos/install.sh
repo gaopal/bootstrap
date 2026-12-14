@@ -254,7 +254,10 @@ if ! brew bundle --no-upgrade --file "$BOOTSTRAP_DIR/Brewfile"; then
     BUNDLE_FAILED="yes"
 fi
 require_commands python3 uv rustc cargo rustfmt cargo-clippy go node npm tsc mvn gradle
-/usr/libexec/java_home -F -v 21 > /dev/null || abort "JDK 21 was not installed."
+temurin_home=/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home
+grep -Fxq 'IMPLEMENTOR="Eclipse Adoptium"' "$temurin_home/release" &&
+    [[ "$("$temurin_home/bin/javac" -version)" =~ ^javac\ 21([.]|$) ]] ||
+    abort "Eclipse Temurin JDK 21 was not installed."
 brew cleanup
 
 # Pin Neovim if it was installed successfully

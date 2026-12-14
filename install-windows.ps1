@@ -39,7 +39,7 @@ $packages = [ordered]@{
     'main/go'                 = 'go'
     'main/nodejs-lts'         = 'node'
     'main/typescript'         = 'tsc'
-    'java/microsoft21-jdk'    = 'javac'
+    'java/temurin21-jdk'      = $null
     'main/maven'              = 'mvn'
     'main/gradle'             = 'gradle'
     'main/aria2'              = 'aria2c'
@@ -186,8 +186,6 @@ $missing = @(
         $available = [bool]$command
         if ($package -eq 'main/python' -and $command.Source -like '*\Microsoft\WindowsApps\python.exe') {
             $available = $false
-        } elseif ($package -eq 'java/microsoft21-jdk' -and $available) {
-            $available = (& $command -version) -match '^javac 21(?:\.|$)'
         }
         if (-not $available) {
             $package
@@ -207,6 +205,13 @@ if ($missing.Count) {
             throw "Scoop did not install $package."
         }
     }
+}
+
+$jdkHome = Invoke-Scoop -Arguments @('prefix', 'temurin21-jdk')
+$javacVersion = & (Join-Path $jdkHome 'bin/javac.exe') -version
+if ($LASTEXITCODE -ne 0 -or $javacVersion -notmatch '^javac 21(?:\.|$)' -or
+    (Get-Content -LiteralPath (Join-Path $jdkHome 'release')) -notcontains 'IMPLEMENTOR="Eclipse Adoptium"') {
+    throw 'Expected Eclipse Temurin JDK 21 in the Scoop package directory.'
 }
 
 $toolchain = "stable-${rustArchitecture}-pc-windows-msvc"

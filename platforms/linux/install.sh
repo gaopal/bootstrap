@@ -129,9 +129,6 @@ package_file="$platform_dir/packages/$distribution.txt"
 packages=()
 while IFS= read -r package || [[ -n "$package" ]]; do
     [[ -z "$package" || "$package" == \#* ]] && continue
-    if (( wsl )) && [[ "$package" == openjdk-21-jdk ]]; then
-        package=openjdk-21-jdk-headless
-    fi
     packages+=("$package")
 done < "$package_file"
 (( ${#packages[@]} > 0 )) || abort "No packages listed in $package_file."
@@ -191,9 +188,56 @@ fi
 
 if [[ "$distribution" == ubuntu ]]; then
     run_admin "$package_manager" update
+    run_admin apt-get install -- ca-certificates curl
+    # APT accepts the vendor's ASCII-armored public key directly.
+    run_admin install -d -m 0755 /etc/apt/keyrings
+    if (( dry_run )); then
+        printf '  Configure the signed Adoptium APT repository for %s.\n' "$VERSION_CODENAME"
+    else
+        (
+            key=$(mktemp)
+            trap 'rm -f -- "$key"' EXIT
+            curl -fsSL https://packages.adoptium.net/artifactory/api/gpg/key/public -o "$key"
+            run_admin install -m 0644 "$key" /etc/apt/keyrings/adoptium.asc
+            printf 'deb [signed-by=/etc/apt/keyrings/adoptium.asc] https://packages.adoptium.net/artifactory/deb %s main\n' "$VERSION_CODENAME" |
+                run_admin tee /etc/apt/sources.list.d/adoptium.list >/dev/null
+        )
+    fi
+    run_admin apt-get update
     run_admin "$package_manager" install -- "${packages[@]}"
+    if (( ! dry_run )); then
+        jdk_home="/usr/lib/jvm/temurin-21-jdk-$(dpkg --print-architecture)"
+    fi
 else
-    run_admin "$package_manager" -Syu --needed -- "${packages[@]}"
+    # Install the Java provider before resolving Maven and Gradle dependencies.
+    run_admin pacman -Syu --needed -- base-devel git
+    if (( dry_run )); then
+        printf '  Build jdk21-temurin as an unprivileged user and install it with pacman if missing.\n'
+    elif ! pacman -Q jdk21-temurin >/dev/null 2>&1; then
+        (
+            build_dir=$(mktemp -d /tmp/bootstrap-temurin.XXXXXXXX)
+            trap 'rm -rf -- "$build_dir"' EXIT
+            builder=()
+            if (( EUID == 0 )); then
+                chown nobody "$build_dir"
+                builder=(runuser -u nobody --)
+            fi
+            cd "$build_dir"
+            "${builder[@]}" git clone --depth 1 https://aur.archlinux.org/jdk21-temurin.git package
+            cd package
+            # This package repackages upstream binaries. pacman -U resolves runtime dependencies.
+            "${builder[@]}" env HOME="$build_dir" makepkg --nodeps
+            run_admin pacman -U --needed -- ./jdk21-temurin-*.pkg.tar.*
+        )
+    fi
+    run_admin pacman -S --needed -- "${packages[@]}"
+    jdk_home=/usr/lib/jvm/java-21-temurin
+fi
+
+if (( ! dry_run )); then
+    grep -Fxq 'IMPLEMENTOR="Eclipse Adoptium"' "$jdk_home/release" &&
+        [[ "$("$jdk_home/bin/javac" -version)" =~ ^javac\ 21([.]|$) ]] ||
+        abort "Expected Eclipse Temurin JDK 21 in $jdk_home."
 fi
 
 if (( ! dry_run )); then

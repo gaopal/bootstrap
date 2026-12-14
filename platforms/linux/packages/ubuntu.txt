@@ -16,7 +16,7 @@ golang-go
 nodejs
 npm
 node-typescript
-openjdk-21-jdk
+temurin-21-jdk
 maven
 curl
 git

@@ -132,9 +132,9 @@ before retrying. The dotfiles installer backs up replaced user configuration in
 - **Ubuntu 26.04 LTS (Resolute Raccoon)** uses APT and [ubuntu.txt](platforms/linux/packages/ubuntu.txt).
   Enable the standard Ubuntu repositories, including Universe. The `fd-find`
   and `bat` packages provide `fdfind` and `batcat`, respectively
-- **Arch Linux** uses [archlinux.txt](platforms/linux/packages/archlinux.txt) and runs
-  `pacman -Syu --needed` to upgrade the system and install the selected packages
-  in one transaction. Review the Arch Linux news before upgrading
+- **Arch Linux** uses [archlinux.txt](platforms/linux/packages/archlinux.txt) and upgrades the
+  system with `pacman -Syu --needed` before installing the Java provider and
+  the remaining packages. Review the Arch Linux news before upgrading
 
 On native Ubuntu, IntelliJ IDEA and PyCharm come from the Snap Store. Obsidian
 comes from the Snap Store on amd64 and from the official AppImage on ARM64,
@@ -168,7 +168,9 @@ previews, optional locally supplied fonts, and removal.
 
 All four platforms install Python 3 with pip and virtual environments, uv,
 Rust with Cargo, rustfmt and Clippy, Go, Node.js with npm and TypeScript,
-and JDK 21 with Maven and Gradle.
+and Eclipse Temurin JDK 21 with Maven and Gradle. Ubuntu (including WSL) uses
+the Adoptium APT repository. On x86-64 Arch Linux, bootstrap builds the
+`jdk21-temurin` AUR package before installing tools that depend on Java.
 
 The four platforms also provide aria2, AWS CLI, Codex CLI, fd, fzf, jq, Mike
 Farah's yq v4, kubectl, Neovim, Poetry, ripgrep, Ruff, sd, and which. On macOS,
@@ -205,6 +207,6 @@ Use `python` in place of `python3` in Windows PowerShell. To select JDK 21 on a
 Mac with several JDKs installed, set the Java home in the terminal or IDE:
 
 ```bash
-export JAVA_HOME="$(/usr/libexec/java_home -F -v 21)"
+export JAVA_HOME="/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home"
 export PATH="$JAVA_HOME/bin:$PATH"
 ```
