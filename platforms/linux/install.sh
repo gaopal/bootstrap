@@ -181,9 +181,9 @@ if [[ "$login_shell" != */zsh ]]; then
         add_missing_command_package useradd "$useradd_package"
     fi
 fi
+add_missing_command_package fc-cache fontconfig
 if (( clone_repos )); then
     add_missing_command_package ssh "$ssh_package"
-    add_missing_command_package fc-cache fontconfig
 fi
 
 if [[ "$distribution" == ubuntu ]]; then
@@ -241,7 +241,7 @@ if (( ! dry_run )); then
 fi
 
 if (( ! dry_run )); then
-    required=(getent zsh git grep mkdir python3 rustc cargo rustfmt cargo-clippy go node npm tsc javac mvn
+    required=(getent zsh git fc-cache grep mkdir python3 rustc cargo rustfmt cargo-clippy go node npm tsc javac mvn
         aria2c aws fzf jq nvim poetry rg sd which)
     if [[ "$distribution" == ubuntu ]]; then
         required+=(fdfind pipx curl sha256sum unzip)
@@ -257,7 +257,7 @@ if (( ! dry_run )); then
         required+=(runuser env)
     fi
     if (( clone_repos )); then
-        required+=(ssh fc-cache)
+        required+=(ssh)
     fi
     require_commands "${required[@]}"
     read_login_shell
@@ -366,4 +366,18 @@ if (( clone_repos )); then
             run bash "$destination/install.sh" --fonts-only
         fi
     done < "$platform_dir/github-repos.txt"
+elif (( dry_run )); then
+    printf '  Temporarily clone gaopal/dotfiles (main) over HTTPS and run install.sh --fonts-only for %s.\n' "$username"
+else
+    font_runner=()
+    if (( EUID == 0 )); then
+        font_runner=(runuser -u "$username" -- env -u BASH_ENV -u XDG_DATA_HOME -u XDG_CACHE_HOME)
+    fi
+    "${font_runner[@]}" /bin/bash -s <<'FONTS'
+set -euo pipefail
+checkout=$(mktemp -d /tmp/bootstrap-fonts.XXXXXXXX)
+trap 'rm -rf -- "$checkout"' EXIT
+git clone --depth 1 --branch main https://github.com/gaopal/dotfiles.git "$checkout"
+bash "$checkout/install.sh" --fonts-only
+FONTS
 fi

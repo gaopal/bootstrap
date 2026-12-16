@@ -27,7 +27,7 @@ On macOS, it keeps the snapshot under
 linked configuration files.
 
 On Linux, add `-- --dry-run` to preview package installation, login shell changes,
-and Oh My Zsh setup.
+Oh My Zsh setup, and font installation.
 
 ```sh
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/gaopal/bootstrap/main/install.sh)" -- --dry-run
@@ -152,11 +152,16 @@ no password or sudo permissions configured by the installer. Log out and back
 in as the target user to use the new shell.
 Verify it with `getent passwd "$(id -un)"` as that user.
 
-Run as a regular user with `--clone-repos` on Linux to clone the repositories in
-[github-repos.txt](platforms/linux/github-repos.txt) over SSH into `~/git`. Set up GitHub SSH
-access first. This option installs Fontconfig if needed, updates an existing
-clean dotfiles checkout, and runs its `--fonts-only` installer. Linux bootstrap
-without this option requires no private repository access.
+Linux installs Fontconfig if needed and runs the dotfiles installer with
+`--fonts-only` for the target user. By default it temporarily clones the private
+`gaopal/dotfiles` repository on `main` over HTTPS. The target user needs GitHub
+access, including when root runs bootstrap for `gaopengfei`. The temporary
+checkout is removed on exit.
+
+To keep the repositories in [github-repos.txt](platforms/linux/github-repos.txt)
+under `~/git`, run as a regular user with `--clone-repos`. Set up GitHub SSH
+access first. This mode uses the persistent dotfiles checkout for fonts and
+updates an existing clean checkout before installation.
 
 The macOS and Windows installers also install the shared user fonts when they
 apply dotfiles. In WSL, Linux installs fonts for Linux applications. Windows
